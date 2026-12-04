@@ -290,6 +290,107 @@ async function checkout(payment) {
 }
 
 window.addEventListener("load", loadInventory);
+function showInventoryForm() {
+  document.getElementById("inventoryForm").style.display = "block";
+  message("Introdu datele cărții și scanează ISBN-ul.");
+}
+
+
+async function startInventoryScanner() {
+  if (scanning) {
+    await stopScanner();
+  }
+
+  try {
+    scanner = new Html5Qrcode("reader");
+
+    let alreadyScanned = false;
+
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 150 } },
+
+      async decodedText => {
+        if (alreadyScanned) return;
+
+        const isbn = decodedText.replace(/\D/g, "");
+
+        if (isbn.length !== 13) {
+          message("Cod invalid. Scanează codul ISBN-13.");
+          return;
+        }
+
+        alreadyScanned = true;
+
+        document.getElementById("newIsbn").value = isbn;
+
+        await scanner.stop();
+        scanning = false;
+
+        message("ISBN detectat: " + isbn);
+      }
+    );
+
+    scanning = true;
+    message("Îndreaptă camera spre codul de bare.");
+
+  } catch (error) {
+    message("Nu pot porni camera: " + error);
+  }
+}
+
+
+async function saveNewBook() {
+  const isbn = document.getElementById("newIsbn").value.trim();
+  const title = document.getElementById("newTitle").value.trim();
+  const price = Number(document.getElementById("newPrice").value);
+  const quantity = Number(document.getElementById("newQuantity").value);
+
+  if (!isbn || !title || !price || quantity < 1) {
+    message("Completează ISBN-ul, titlul, prețul și cantitatea.");
+    return;
+  }
+
+  if (!accessCode) {
+    accessCode = prompt("Introdu codul de acces:");
+
+    if (!accessCode) return;
+
+    sessionStorage.setItem("scanSellCode", accessCode);
+  }
+
+  const payload = {
+    action: "addBook",
+    accessCode,
+    isbn,
+    title,
+    price,
+    quantity
+  };
+
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = API_URL;
+  form.target = "hiddenResult";
+  form.style.display = "none";
+
+  const input = document.createElement("input");
+  input.name = "payload";
+  input.value = JSON.stringify(payload);
+
+  form.appendChild(input);
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+
+  message("Se salvează cartea în inventar...");
+
+  await new Promise(resolve => setTimeout(resolve, 2000));
+
+  loadInventory();
+
+  message("Cerere trimisă. Verifică fila INVENTAR pentru confirmarea salvării.");
+}
 </script>
 
 <iframe name="hiddenResult" style="display:none"></iframe>

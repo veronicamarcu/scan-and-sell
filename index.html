@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SCAN & SELL – Târg de Crăciun</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 600px;
+      margin: auto;
+      padding: 16px;
+      background: #f5f5f5;
+    }
+    h1 { text-align: center; color: #176b3a; }
+    button {
+      width: 100%;
+      padding: 15px;
+      margin: 7px 0;
+      border: 0;
+      border-radius: 9px;
+      font-size: 17px;
+      cursor: pointer;
+    }
+    .green { background: #176b3a; color: white; }
+    .red { background: #b3261e; color: white; }
+    .blue { background: #245a9b; color: white; }
+    .card {
+      background: white;
+      padding: 14px;
+      margin: 10px 0;
+      border-radius: 9px;
+    }
+    #reader { width: 100%; margin-top: 12px; }
+    #message { padding: 12px; margin: 10px 0; }
+    .total { font-size: 24px; font-weight: bold; text-align: right; }
+  </style>
+</head>
+<body>
+
+<h1>🎄 SCAN & SELL</h1>
+<p style="text-align:center">Târg de Crăciun – Cărți pentru copii</p>
+
+<div id="message">Se încarcă inventarul...</div>
+
+<button class="green" onclick="startScanner()">📷 SCANEAZĂ CARTE</button>
+<button class="red" onclick="stopScanner()">OPREȘTE CAMERA</button>
+
+<div id="reader"></div>
+
+<h2>🛒 Coșul clientului</h2>
+<div id="cart">Coșul este gol.</div>
+<div class="total" id="total">Total: 0,00 lei</div>
+
+<button class="blue" onclick="checkout('CASH')">💵 ÎNCASARE CASH</button>
+<button class="green" onclick="checkout('CARD')">💳 ÎNCASARE CARD</button>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbxZfcoJqxOaWcHr-V3O9Jctz3VjLnW8LrwHT9MzCxWVKQexOLHlUsY75ZgVfnU9Efi-NQ/exec";
+
+let inventory = [];
+let cart = [];
+let scanner = null;
+let scanning = false;
+let accessCode = sessionStorage.getItem("scanSellCode") || "";
+
+function message(text) {
+  document.getElementById("message").textContent = text;
+}
+
+function loadInventory() {
+  const callback = "inventoryCallback";
+
+  window[callback] = function(data) {
+    if (!data.success) {
+      message("Nu s-a putut încărca inventarul.");
+      return;
+    }
+    inventory = data.inventory;
+    message("Inventar încărcat: " + inventory.length + " cărți.");
+    renderCart();
+  };
+
+  const old = document.getElementById("inventoryScript");
+  if (old) old.remove();
+
+  const script = document.createElement("script");
+  script.id = "inventoryScript";
+  script.src = API_URL + "?action=inventory&callback=" + callback
+    + "&t=" + Date.now();
+  script.onerror = () => message("Eroare la conectarea cu inventarul.");
+  document.body.appendChild(script);
+}
+
+function addBook(isbn) {
+  const book = inventory.find(b => b.isbn === isbn);
+
+  if (!book) {
+    message("Cartea nu există în inventar: " + isbn);
+    return;
+  }
+
+  const quantity = cart.filter(x => x.isbn === isbn).length;
+
+  if (quantity >= book.stock) {
+    message("Stoc insuficient pentru " + book.title);
+    return;
+  }
+
+  cart.push({
+    isbn: book.isbn,
+    title: book.title,
+    price: book.price
+  });
+
+  message("Adăugat: " + book.title);
+  renderCart();
+}
+
+function renderCart() {
+  const area = document.getElementById("cart");
+
+  if (!cart.length) {
+    area.textContent = "Coșul este gol.";
+  } else {
+    area.innerHTML = cart.map((item, index) =>
+      `<div class="card">
+        ${escapeHtml(item.title)} – ${item.price.toFixed(2)} lei
+        <button onclick="removeItem(${index})">Șterge</button>
+      </div>`
+    ).join("");
+  }
+
+  const total = cart.reduce((sum, item) => sum + item.price, 0);
+  document.getElementById("total").textContent =
+    "Total: " + total.toFixed(2) + " lei";
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;",
+    '"': "&quot;", "'": "&#39;"
+  })[c]);
+}
+
+function removeItem(index) {
+  cart.splice(index, 1);
+  renderCart();
+}
+
+async function startScanner() {
+  if (scanning) return;
+
+  try {
+    scanner = new Html5Qrcode("reader");
+
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 150 } },
+      decodedText => {
+        const isbn = decodedText.replace(/\D/g, "");
+        if (isbn.length >= 10) addBook(isbn);
+      }
+    );
+
+    scanning = true;
+    message("Camera este pornită. Scanează codul ISBN.");
+  } catch (error) {
+    message("Nu pot porni camera: " + error);
+  }
+}
+
+async function stopScanner() {
+  if (scanner && scanning) {
+    await scanner.stop();
+    scanning = false;
+    message("Camera a fost oprită.");
+  }
+}
+
+async function checkout(payment) {
+  if (!cart.length) {
+    message("Coșul este gol.");
+    return;
+  }
+
+  if (!accessCode) {
+    accessCode = prompt("Introdu codul de acces:");
+    if (!accessCode) return;
+    sessionStorage.setItem("scanSellCode", accessCode);
+  }
+
+  const items = Object.values(
+    cart.reduce((result, item) => {
+      if (!result[item.isbn]) {
+        result[item.isbn] = { isbn: item.isbn, quantity: 0 };
+      }
+      result[item.isbn].quantity++;
+      return result;
+    }, {})
+  );
+
+  const before = inventory.map(book => ({
+    isbn: book.isbn,
+    stock: book.stock
+  }));
+
+  const payload = {
+    accessCode,
+    items,
+    payment
+  };
+
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = API_URL;
+  form.target = "hiddenResult";
+  form.style.display = "none";
+
+  const input = document.createElement("input");
+  input.name = "payload";
+  input.value = JSON.stringify(payload);
+  form.appendChild(input);
+
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+
+  message("Vânzarea se înregistrează. Verificăm stocul...");
+
+  setTimeout(() => {
+    loadInventory();
+
+    setTimeout(() => {
+      const confirmed = items.every(item => {
+        const oldBook = before.find(b => b.isbn === item.isbn);
+        const newBook = inventory.find(b => b.isbn === item.isbn);
+        return oldBook && newBook &&
+          newBook.stock <= oldBook.stock - item.quantity;
+      });
+
+      if (confirmed) {
+        cart = [];
+        renderCart();
+        message("Vânzare înregistrată! Plata: " + payment);
+      } else {
+        message("Nu am putut confirma vânzarea. Verifică foaia VANZARI înainte de a încerca din nou.");
+      }
+    }, 2500);
+  }, 1500);
+}
+
+window.addEventListener("load", loadInventory);
+</script>
+
+<iframe name="hiddenResult" style="display:none"></iframe>
+
+</body>
+</html>

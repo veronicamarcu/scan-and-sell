@@ -104,27 +104,37 @@ function message(text) {
 }
 
 function loadInventory() {
-  const callback = "inventoryCallback";
+  return new Promise(resolve => {
+    const callback = "inventoryCallback";
 
-  window[callback] = function(data) {
-    if (!data.success) {
-      message("Nu s-a putut încărca inventarul.");
-      return;
-    }
-    inventory = data.inventory;
-    message("Inventar încărcat: " + inventory.length + " cărți.");
-    renderCart();
-  };
+    window[callback] = function(data) {
+      if (!data.success) {
+        message("Nu s-a putut încărca inventarul.");
+        resolve(false);
+        return;
+      }
 
-  const old = document.getElementById("inventoryScript");
-  if (old) old.remove();
+      inventory = data.inventory;
+      renderCart();
+      resolve(true);
+    };
 
-  const script = document.createElement("script");
-  script.id = "inventoryScript";
-  script.src = API_URL + "?action=inventory&callback=" + callback
-    + "&t=" + Date.now();
-  script.onerror = () => message("Eroare la conectarea cu inventarul.");
-  document.body.appendChild(script);
+    const old = document.getElementById("inventoryScript");
+    if (old) old.remove();
+
+    const script = document.createElement("script");
+    script.id = "inventoryScript";
+
+    script.src = API_URL + "?action=inventory&callback="
+      + callback + "&t=" + Date.now();
+
+    script.onerror = () => {
+      message("Eroare la conectarea cu inventarul.");
+      resolve(false);
+    };
+
+    document.body.appendChild(script);
+  });
 }
 
 function addBook(isbn) {

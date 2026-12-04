@@ -159,9 +159,13 @@ async function startScanner() {
       { facingMode: "environment" },
       { fps: 10, qrbox: { width: 250, height: 150 } },
       decodedText => {
-        const isbn = decodedText.replace(/\D/g, "");
-        if (isbn.length >= 10) addBook(isbn);
-      }
+  const isbn = decodedText.replace(/\D/g, "");
+
+  if (isbn.length >= 10) {
+    addBook(isbn);
+    stopScanner();
+  }
+}
     );
 
     scanning = true;

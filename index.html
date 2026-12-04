@@ -275,28 +275,32 @@ async function checkout(payment) {
   form.submit();
   form.remove();
 
-  message("Vânzarea se înregistrează. Verificăm stocul...");
+  message("Vânzarea se înregistrează...");
 
-  setTimeout(() => {
-    loadInventory();
+  await new Promise(resolve => setTimeout(resolve, 2000));
 
-    setTimeout(() => {
-      const confirmed = items.every(item => {
-        const oldBook = before.find(b => b.isbn === item.isbn);
-        const newBook = inventory.find(b => b.isbn === item.isbn);
-        return oldBook && newBook &&
-          newBook.stock <= oldBook.stock - item.quantity;
-      });
+  const loaded = await loadInventory();
 
-      if (confirmed) {
-        cart = [];
-        renderCart();
-        message("Vânzare înregistrată! Plata: " + payment);
-      } else {
-        message("Nu am putut confirma vânzarea. Verifică foaia VANZARI înainte de a încerca din nou.");
-      }
-    }, 2500);
-  }, 1500);
+  if (!loaded) {
+    message("Nu pot confirma vânzarea. Verifică VANZARI înainte de a încerca din nou.");
+    return;
+  }
+
+  const confirmed = items.every(item => {
+    const oldBook = before.find(b => b.isbn === item.isbn);
+    const newBook = inventory.find(b => b.isbn === item.isbn);
+
+    return oldBook && newBook &&
+      newBook.stock <= oldBook.stock - item.quantity;
+  });
+
+  if (confirmed) {
+    cart = [];
+    renderCart();
+    message("Vânzare înregistrată! Plata: " + payment);
+  } else {
+    message("Nu am putut confirma vânzarea. Verifică VANZARI înainte de a încerca din nou.");
+  }
 }
 
 window.addEventListener("load", loadInventory);

@@ -43,7 +43,39 @@
 <p style="text-align:center">Târg de Crăciun – Cărți pentru copii</p>
 
 <div id="message">Se încarcă inventarul...</div>
+<hr>
 
+<h2>📚 Adaugă carte în inventar</h2>
+
+<button class="blue" onclick="showInventoryForm()">
+  ➕ ADAUGĂ CARTE
+</button>
+
+<div id="inventoryForm" class="card" style="display:none">
+
+  <p>ISBN scanat:</p>
+  <input id="newIsbn" type="text" readonly
+    placeholder="Scanează codul de bare">
+
+  <p>Titlul cărții:</p>
+  <input id="newTitle" type="text"
+    placeholder="Introdu titlul">
+
+  <p>Preț (lei):</p>
+  <input id="newPrice" type="number" step="0.01"
+    placeholder="Ex: 49">
+
+  <p>Cantitate:</p>
+  <input id="newQuantity" type="number" min="1"
+    value="1">
+
+  <button class="green" onclick="saveNewBook()">
+    SALVEAZĂ ÎN INVENTAR
+  </button>
+
+</div>
+
+<hr>
 <button class="green" onclick="startScanner()">📷 SCANEAZĂ CARTE</button>
 <button class="red" onclick="stopScanner()">OPREȘTE CAMERA</button>
 
